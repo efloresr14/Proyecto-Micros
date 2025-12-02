@@ -1,0 +1,118 @@
+// -------------------------------------------------------------
+// CODIGO PARA LECTURA Y CALIBRACION DE GALGA/CELULA DE CARGA
+// -------------------------------------------------------------
+
+#include <HX711.h>
+
+// Definición de pines (ajusta si usaste otros pines)
+const int DOUT_PIN = 3; // Pin de datos (DT) del HX711
+const int SCK_PIN = 2;  // Pin de reloj (SCK) del HX711
+
+// Crea un objeto HX711
+HX711 scale;
+
+// Este es el VALOR CLAVE. Debes ajustarlo durante la calibración.
+// Es el factor que convierte las lecturas crudas del sensor a gramos.
+// Usa el valor final obtenido en el paso 3.
+float calibration_factor = 23780.0; // <<< ¡REEMPLAZA ESTE VALOR CON TU RESULTADO FINAL!
+
+// =============================================================
+// Configuracion Inicial
+// =============================================================
+void setup() {
+  Serial.begin(9600);
+  Serial.println("Inicializando Celula de Carga...");
+  
+  scale.begin(DOUT_PIN, SCK_PIN);
+  
+  // Establece el factor de calibración inicial
+  scale.set_scale(calibration_factor);
+
+  Serial.println("\n--- INICIANDO TARA (CERO) ---");
+  // La funcion tare() lee y promedia 20 lecturas para establecer el punto cero.
+  scale.tare(20); 
+  
+  Serial.println("¡TARA COMPLETA! CERO ESTABLECIDO.");
+  Serial.println("------------------------------------------");
+  Serial.println("CALIBRACION: Coloca un peso conocido y usa las teclas 'p'/'m' para ajustar.");
+  Serial.println("   't': Nueva TARA (cero)");
+  Serial.println("   'p' / 'r': Aumentar Factor (disminuye la lectura de peso)");
+  Serial.println("   'm' / 'l': Disminuir Factor (aumenta la lectura de peso)");
+  Serial.println("   's': Mostrar Factor Final");
+  Serial.println("------------------------------------------");
+}
+
+// =============================================================
+// Loop Principal: Lectura
+// =============================================================
+void loop() {
+  // Lee el peso promediando 10 lecturas
+  float reading = scale.get_units(10);
+  
+  Serial.print("Peso: ");
+  Serial.print(reading, 2); // Imprime el valor con 2 decimales
+  Serial.print(" gramos/unidades | Factor Actual: ");
+  Serial.println(calibration_factor);
+
+  // Lógica para ajustar el factor de calibración desde el Monitor Serie
+  handleCalibration();
+  
+  delay(500);
+}
+
+// =============================================================
+// Función de Calibración
+// =============================================================
+void handleCalibration() {
+  if (Serial.available() > 0) {
+    char key = Serial.read();
+    
+    // Nueva TARA
+    if (key == 't') {
+      Serial.println("\n--- Realizando nueva TARA... ---");
+      scale.tare(20);
+      Serial.println("¡Nueva TARA COMPLETA!");
+    }
+    
+    // Aumentar factor (paso pequeño) - Disminuye el peso reportado
+    if (key == 'p') {
+      calibration_factor += 10.0;
+      scale.set_scale(calibration_factor);
+      Serial.print("Factor AUMENTADO. Nuevo Factor: ");
+      Serial.println(calibration_factor);
+    }
+    
+    // Disminuir factor (paso pequeño) - Aumenta el peso reportado
+    if (key == 'm') {
+      calibration_factor -= 10.0;
+      scale.set_scale(calibration_factor);
+      Serial.print("Factor DISMINUIDO. Nuevo Factor: ");
+      Serial.println(calibration_factor);
+    }
+
+    // Aumentar factor (paso grande)
+    if (key == 'r') {
+      calibration_factor += 100.0;
+      scale.set_scale(calibration_factor);
+      Serial.print("Factor AUMENTADO (100). Nuevo Factor: ");
+      Serial.println(calibration_factor);
+    }
+    
+    // Disminuir factor (paso grande)
+    if (key == 'l') {
+      calibration_factor -= 100.0;
+      scale.set_scale(calibration_factor);
+      Serial.print("Factor DISMINUIDO (100). Nuevo Factor: ");
+      Serial.println(calibration_factor);
+    }
+    
+    // Imprimir factor final
+    if (key == 's') {
+      Serial.println("\n*********************************");
+      Serial.println("FACTOR DE CALIBRACION FINAL REQUERIDO:");
+      Serial.println(calibration_factor, 1);
+      Serial.println("¡USA ESTE NUMERO para actualizar la variable 'calibration_factor'!");
+      Serial.println("*********************************");
+    }
+  }
+}
